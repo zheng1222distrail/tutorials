@@ -1,0 +1,82 @@
+
+<launch>
+    <!-- config param -->
+    <!-- 注释的参数行统一规范包裹，避免语法干扰 -->
+
+    <arg name="pub_imu"        default="True" />
+    <arg name="sub_ackermann"  default="False" />
+    <arg name="lidar_frame"    default="base_laser_link"/>  
+
+    <include file="$(find base_control)/launch/base_control.launch">
+        <arg name="pub_imu"        value="$(arg pub_imu)"/>  
+        <arg name="sub_ackermann"  value="$(arg sub_ackermann)"/>  
+    </include>
+
+    <include file="$(find robot_navigation)/launch/lidar.launch">
+        <arg name="lidar_frame"    value="$(arg lidar_frame)"/>  
+    </include>
+ 
+	
+    <!-- 获取机器人类型的环境变量的值 -->
+    <arg name="CAR_TYPE" value="$(env ROBOT_TYPE)" />
+	
+    <!-- 移除冗余的lidar_mode参数定义（无实际使用） -->
+	
+    <!-- 静态变换节点注释（保留，按需启用） -->
+    <!-- <node pkg="tf" type="static_transform_publisher" name="base_to_camera" args="0.14 0 0.11 0 0 0 base_footprint camera_link 20" /> -->
+	
+    <!-- 核心修改1：补充base_footprint到base_laser_link的静态TF变换（解决TF变换超时） -->
+    <!--<node pkg="tf" type="static_transform_publisher" name="base_footprint_to_laser"
+        args="0.0624 0.0 0.115 3.14159265 0.0 0.0 base_footprint $(arg lidar_frame) 0" />-->
+	
+    <param name="robot_description" textfile="$(find eprobot_description)/urdf/eprobot.urdf"/>
+    <node name="robot_state_publisher" pkg="robot_state_publisher" type="robot_state_publisher" />
+	
+    <arg name="is_send_anger" default="false"/>	
+	
+    <node pkg="eprobot_start" type="art_racecar.py" name="eprobot_base_control" output="screen">
+        <param name="base_kp"    type="double" value="1000.0"/>
+        <param name="base_ki"    type="double" value="100.0"/>
+        <param name="base_kd"    type="double" value="0.0"/> 
+		
+        <!-- 备用PID参数（注释规范） -->
+        <!--
+        <param name="base_kp"    type="double" value="0.5"/>
+        <param name="base_ki"    type="double" value="17.0"/>
+        <param name="base_kd"    type="double" value="5.0"/>
+        --> 
+		
+        <param name="base_kv"    type="double" value="1.0"/>
+		
+        <!-- 移除冗余的Laser_Mode参数（无实际使用） -->
+        <param name="is_send_anger"   type="string" value="$(arg is_send_anger)"/>
+    </node>
+	
+    <group if="$(eval CAR_TYPE=='EPRobotV2.2')">
+        <!-- 核心修改2：给ls01d激光雷达添加话题重映射（/scan → /scan_filtered） -->
+        <include file="$(find ls01d)/launch/ls01d.launch">
+            <remap from="scan" to="scan_filtered" />
+        </include>
+    </group>
+	
+    <group if="$(eval CAR_TYPE=='EPRobotV2.3')">
+        <!-- 核心修改2：给lslidar添加话题重映射（/scan → /scan_filtered） -->
+        <include file="$(find lslidar_driver)/launch/lslidar_serial.launch">
+            <remap from="scan" to="scan_filtered" />
+        </include>
+    </group>
+	
+    <!-- 激光雷达launch文件注释（规范包裹） -->
+    <!--
+    <include file="$(find robot_navigation)/launch/lidar/$(arg lidar_type).launch"/>
+    <include file="$(find robot_navigation)/launch/lidar/rplidar.launch">
+        <arg name="lidar_frame"    value="$(arg lidar_frame)"/>
+    </include>
+    -->
+	
+    <!-- 静态变换节点注释（规范格式） -->
+    <!--
+    <node pkg="tf" type="static_transform_publisher" name="base_footprint_to_laser"
+        args="0.0624 0.0 0.115 3.14159265 0.0 0.0 base_footprint $(arg lidar_frame) 0"/>
+    -->
+</launch>

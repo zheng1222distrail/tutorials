@@ -1,0 +1,82 @@
+<launch>
+  <!-- Arguments -->
+  <arg name="map_file" default="$(find robot_navigation)/maps/f1.yaml"/>
+  <arg name="simulation" default="false"/> 
+  <arg name="planner"  default="teb" doc="opt: dwa, teb"/> 
+  <arg name="open_rviz" default="false"/>
+
+  <!-- 使用系统时间 -->
+  <param name="use_sim_time" value="false"/>
+
+  <!-- 核心修改：移除全局scan重映射，只在需要的地方单独重映射 -->
+  <!-- 删除这行：<remap from="scan" to="scan_filtered" /> -->
+
+  <group if="$(arg simulation)">
+    <!-- simulation robot with lidar and map-->
+    <include file="$(find robot_navigation)/simulation/simulation.launch"/>
+  </group>
+
+  <group unless="$(arg simulation)">
+    <!-- 只保留必需的静态TF -->
+    <!-- base_link到其他传感器的TF -->
+    <!--<node pkg="tf" type="static_transform_publisher" name="base_to_laser" 
+          args="0.14 0 0.11 0 0 0 base_link base_laser_link 10" />-->
+    
+    <!-- 重要：odom到base_footprint应该由EKF或里程计发布，不是静态TF -->
+    <!-- 删除这行：<node pkg="tf" type="static_transform_publisher" name="odom_to_base".../> -->
+
+    <!-- robot with lidar -->
+    <include file="$(find robot_navigation)/launch/robot_lidar.launch"/>
+
+    <!-- 先启动EKF，为AMCL提供odom -->
+    <node name="ekf_se" pkg="robot_localization" type="ekf_localization_node" clear_params="true">
+      <rosparam command="load" file="$(find robot_navigation)/param/EPRobot/ekf_params.yaml"/>
+      <param name="use_control" value="false"/>
+      <!-- 明确指定发布频率 -->
+      <param name="frequency" value="50.0"/>
+      <param name="two_d_mode" value="true"/>
+      <remap from="odometry/filtered" to="odom_ekf"/>
+    </node>
+
+    <!-- Map server -->
+    <node pkg="map_server" name="map_server" type="map_server" args="$(arg map_file)">
+      <param name="frame_id" value="map"/>
+    </node>
+
+    <!-- AMCL -->
+      <node pkg="amcl" type="amcl" name="amcl" output="screen">
+      <rosparam file="$(find robot_navigation)/param/EPRobot/amcl_params.yaml" command="load" />
+      <param name="initial_pose_x"            value="0.0"/>
+      <param name="initial_pose_y"            value="0.0"/>
+      <param name="initial_pose_a"            value="0.0"/>
+      <param name="tf_broadcast"              value="true"/>
+      <param name="odom_frame_id"             value="odom"/>  <!-- AMCL期望的odom坐标系 -->
+      <param name="base_frame_id"             value="base_footprint"/>
+      <param name="global_frame_id"           value="map"/>
+      <param name="transform_tolerance"       value="0.2"/>  <!-- 减小容忍时间 -->
+      <param name="gui_publish_rate"          value="10.0"/>
+      <param name="update_min_d"              value="0.2"/>
+      <param name="update_min_a"              value="0.2"/>
+      <!-- 关键：使用EKF输出的odom -->
+      <remap from="/odom" to="/odom_ekf"/>
+      <remap from="scan" to="scan_filtered" />
+    </node>
+
+  </group> 
+
+  <!-- move_base -->
+  <include file="$(find robot_navigation)/launch/move_base.launch" >
+    <arg name="planner"            value="$(arg planner)"/>
+    <arg name="simulation"            value="$(arg simulation)"/>
+    <arg name="odom_topic"            value="/odom_ekf"/>  <!-- 使用EKF输出的odom -->
+    <arg name="base_frame" value="base_footprint"/>
+    <arg name="scan_topic" value="scan_filtered"/>  
+  </include>
+
+  <!-- rviz -->
+  <group if="$(arg open_rviz)"> 
+    <node pkg="rviz" type="rviz" name="rviz" required="true"
+          args="-d $(find robot_navigation)/rviz/navigation.rviz"/>
+  </group>
+
+</launch>

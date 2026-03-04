@@ -1,0 +1,34 @@
+
+#---standard pioneer footprint---
+#---(in meters)---
+#footprint: [ [0.254, -0.0508], [0.1778, -0.0508], [0.1778, -0.1778], [-0.1905, -0.1778], [-0.254, 0], [-0.1905, 0.1778], [0.1778, 0.1778], [0.1778, 0.0508], [0.254, 0.0508] ]
+footprint: [ [-0.14,-0.11], [0.14,-0.11], [0.14,0.11], [-0.14,0.11] ]
+
+transform_tolerance: 1.0
+map_type: costmap
+
+obstacle_layer:
+ enabled: true
+ obstacle_range: 10.0
+ raytrace_range: 15.0
+ inflation_radius: 0.05
+ track_unknown_space: false
+ combination_method: 1
+
+ observation_sources: scan_filtered
+ scan_filtered: {
+    sensor_frame: base_laser_link,  # 激光雷达坐标系（和你的静态 TF 一致）
+    data_type: LaserScan,           # 数据类型为激光扫描
+    topic: /scan_filtered,          # 订阅的激光话题（和 ls01d 重映射一致）
+    marking: true,                  # 标记障碍物
+    clearing: true                  # 清除已消失的障碍物
+ }
+
+inflation_layer:
+  enabled:              true
+  cost_scaling_factor:  5.0  # exponential rate at which the obstacle cost drops off (default: 10)
+  inflation_radius:     0.15  # max. distance from an obstacle at which costs are incurred for planning paths.
+
+static_layer:
+  enabled:              true
+  map_topic:            "/map"

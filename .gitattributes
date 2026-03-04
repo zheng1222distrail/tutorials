@@ -1,0 +1,1 @@
+tutorial_gazebo/models/magpie360/meshes/magpie360_noprop.dae filter=lfs diff=lfs merge=lfs -text
